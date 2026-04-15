@@ -1,0 +1,32 @@
+# node_modules
+node_modules/
+
+# environment variables
+.env
+.env.*
+
+# hardhat
+cache/
+artifacts/
+typechain-types/
+coverage/
+coverage.json
+
+# ide
+.vscode/
+.idea/
+
+# build
+dist/
+build/
+out/
+frontend/dist/
+frontend/node_modules/
+
+# logs
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+
+# OS mac
+.DS_Store

@@ -1,0 +1,21 @@
+import { ConnectKitButton } from 'connectkit';
+
+export default function Header() {
+  return (
+    <header className="px-5 py-4 md:px-8 flex items-center justify-between relative z-50 border-b border-white/10 bg-black/30 backdrop-blur">
+      <div className="flex items-center gap-3">
+        <div className="w-9 h-9 bg-brand-red rounded-lg flex items-center justify-center font-black text-white text-lg">
+          P
+        </div>
+        <div>
+          <div className="text-base md:text-lg font-black uppercase leading-none">PDPD</div>
+          <div className="text-[11px] text-gray-500 font-bold uppercase mt-1">Presale Desk</div>
+        </div>
+      </div>
+
+      <div>
+        <ConnectKitButton />
+      </div>
+    </header>
+  );
+}

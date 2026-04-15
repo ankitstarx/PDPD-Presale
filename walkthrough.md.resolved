@@ -1,0 +1,35 @@
+# Deployment Walkthrough: PDPDPresale
+
+The `PDPDPresale` contract has been successfully deployed and verified on both **Sepolia** and **BSC Testnet**.
+
+## Deployment Details
+
+### Sepolia (Ethereum Testnet)
+- **Contract Address**: `0xf4Ea9cb35DA67b48A9348A700746493d9e8fA32B`
+- **Explorer**: [Sepolia Etherscan](https://sepolia.etherscan.io/address/0xf4Ea9cb35DA67b48A9348A700746493d9e8fA32B)
+- **Verification**: ✅ Verified
+
+### BSC Testnet
+- **Contract Address**: `0x92deE060C244281869C22B6827F2d163F0ed242E`
+- **Explorer**: [BSCScan Testnet](https://testnet.bscscan.com/address/0x92deE060C244281869C22B6827F2d163F0ed242E)
+- **Verification**: ✅ Verified
+
+## Parameters Used
+The contracts were initialized with the following parameters:
+
+| Parameter | Value |
+| :--- | :--- |
+| **Price** | 1000 PDPD per 1 USDT |
+| **USDT Address** | `0xDeFe04878Eac4B900C7B8341B5e3D1A1B7BF0418` |
+| **Treasury Address** | `0x06636a358B10Cb8eAf6D9308e979fE56424daFdf` |
+| **Min Purchase** | 1000 USDT |
+| **Max Purchase** | 10000 USDT |
+
+## Implementation Summary
+- **Hardhat Setup**: Setup a stable Hardhat 2 environment in the `PDPD-Presale` directory.
+- **Contract Refactoring**: Updated the contract to use standard [npm imports](file:///home/starxuser/PDPD-Presale/contracts/PDPDPresale.sol).
+- **Tooling**: Reused the `node_modules` and `.env` from your `pdpd-lz-oapp` project to ensure consistency and speed.
+- **Verification**: Verified source code on both Etherscan and BscScan explorers.
+
+> [!IMPORTANT]
+> **Action Required**: You must now transfer the planned amount of PDPD tokens to the presale contract addresses mentioned above so that users can begin purchasing.

@@ -1,0 +1,39 @@
+@import "tailwindcss";
+
+@theme {
+  --color-brand-red: #d7192a;
+  --color-brand-black: #090909;
+  --color-brand-charcoal: #171717;
+  --color-brand-line: #2a2a2a;
+
+  --font-sans: "Inter", system-ui, -apple-system, sans-serif;
+}
+
+@layer base {
+  html {
+    min-height: 100%;
+  }
+
+  body {
+    @apply bg-brand-black text-white antialiased;
+    background:
+      linear-gradient(180deg, #111111 0%, #090909 38%, #050505 100%);
+    min-height: 100vh;
+  }
+
+  #root {
+    min-height: 100vh;
+  }
+}
+
+.surface {
+  @apply bg-[#111111] border border-brand-line rounded-lg shadow-[0_24px_80px_rgba(0,0,0,0.35)];
+}
+
+.btn-primary {
+  @apply bg-brand-red hover:bg-[#f12a3a] text-white font-bold py-3 px-6 rounded-lg transition-colors disabled:opacity-50 disabled:cursor-not-allowed;
+}
+
+.input-field {
+  @apply bg-black/30 border border-brand-line rounded-lg px-4 py-3 outline-none focus:border-brand-red/70 transition-colors text-xl font-semibold;
+}

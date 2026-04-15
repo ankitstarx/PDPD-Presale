@@ -1,0 +1,320 @@
+import { jsx as _jsx, jsxs as _jsxs, Fragment as _Fragment } from "react/jsx-runtime";
+import { useState, useMemo } from 'react';
+import { useAccount, useReadContract, useWriteContract, useChainId, usePublicClient } from 'wagmi';
+import { parseUnits, formatUnits } from 'viem';
+import { Wallet, ArrowRight, AlertCircle, Loader2 } from 'lucide-react';
+import { PRESALE_ABI, ERC20_ABI, ADDRESSES, USDT_DECIMALS, TOKEN_DECIMALS } from '../constants';
+const DEFAULT_PRICE = parseUnits('1000', TOKEN_DECIMALS);
+function formatTokenAmount(value) {
+    const [whole = '0', fraction = ''] = value.split('.');
+    const formattedWhole = BigInt(whole || '0').toLocaleString();
+    const trimmedFraction = fraction.replace(/0+$/, '').slice(0, 4);
+    return trimmedFraction ? `${formattedWhole}.${trimmedFraction}` : formattedWhole;
+}
+function getErrorMessage(err) {
+    const error = err;
+    const message = error.shortMessage || error.message || 'Transaction failed.';
+    if (message.includes('Below minimum'))
+        return 'Amount is below the presale minimum.';
+    if (message.includes('Above maximum'))
+        return 'Amount is above the presale maximum.';
+    if (message.includes('Sale inactive'))
+        return 'The presale is not active yet.';
+    if (message.includes('Token paused'))
+        return 'The PDPD token is currently paused.';
+    if (message.includes('Blacklisted'))
+        return 'This wallet is not eligible to buy.';
+    if (message.includes('Insufficient liquidity'))
+        return 'The presale contract does not have enough PDPD liquidity.';
+    if (message.includes('User rejected'))
+        return 'Transaction rejected in wallet.';
+    return message;
+}
+export default function PresaleWidget() {
+    const { isConnected, address } = useAccount();
+    const chainId = useChainId();
+    const publicClient = usePublicClient({ chainId });
+    const [usdtAmount, setUsdtAmount] = useState('');
+    const [isApproving, setIsApproving] = useState(false);
+    const [isBuying, setIsBuying] = useState(false);
+    const [actionMessage, setActionMessage] = useState(null);
+    const [actionError, setActionError] = useState(null);
+    const [adminPrice, setAdminPrice] = useState('');
+    const [adminMinPurchase, setAdminMinPurchase] = useState('');
+    const [adminMaxPurchase, setAdminMaxPurchase] = useState('');
+    const [withdrawAddress, setWithdrawAddress] = useState('');
+    const [withdrawAmount, setWithdrawAmount] = useState('');
+    const [isAdminProcessing, setIsAdminProcessing] = useState(false);
+    const [adminMessage, setAdminMessage] = useState(null);
+    const supportedAddresses = ADDRESSES[chainId];
+    const addresses = supportedAddresses || ADDRESSES[11155111];
+    const isSupportedNetwork = !!supportedAddresses;
+    // -- Contract Reads --
+    const { data: presaleData, refetch: refetchPresale } = useReadContract({
+        address: addresses.presale,
+        abi: PRESALE_ABI,
+        functionName: 'totalSold',
+        query: { enabled: !!addresses.presale }
+    });
+    const { data: owner, refetch: refetchOwner } = useReadContract({
+        address: addresses.presale,
+        abi: PRESALE_ABI,
+        functionName: 'owner',
+        query: { enabled: !!addresses.presale }
+    });
+    const { data: price, refetch: refetchPrice } = useReadContract({
+        address: addresses.presale,
+        abi: PRESALE_ABI,
+        functionName: 'price',
+    });
+    const { data: saleActive, refetch: refetchSaleActive } = useReadContract({
+        address: addresses.presale,
+        abi: PRESALE_ABI,
+        functionName: 'saleActive',
+    });
+    const { data: paused, refetch: refetchPaused } = useReadContract({
+        address: addresses.presale,
+        abi: PRESALE_ABI,
+        functionName: 'paused',
+    });
+    const { data: minPurchase, refetch: refetchMinPurchase } = useReadContract({
+        address: addresses.presale,
+        abi: PRESALE_ABI,
+        functionName: 'minPurchase',
+    });
+    const { data: maxPurchase, refetch: refetchMaxPurchase } = useReadContract({
+        address: addresses.presale,
+        abi: PRESALE_ABI,
+        functionName: 'maxPurchase',
+    });
+    const { data: usdtBalance, refetch: refetchUsdtBalance } = useReadContract({
+        address: addresses.usdt,
+        abi: ERC20_ABI,
+        functionName: 'balanceOf',
+        args: [address],
+        query: { enabled: !!address }
+    });
+    const { data: allowance, refetch: refetchAllowance } = useReadContract({
+        address: addresses.usdt,
+        abi: ERC20_ABI,
+        functionName: 'allowance',
+        args: [address, addresses.presale],
+        query: { enabled: !!address && !!addresses.presale }
+    });
+    const isOwner = useMemo(() => {
+        if (!address || !owner)
+            return false;
+        return address.toLowerCase() === String(owner).toLowerCase();
+    }, [address, owner]);
+    // -- Contract Writes --
+    const { writeContractAsync } = useWriteContract();
+    // -- Calculations --
+    const parsedUsdtAmount = useMemo(() => {
+        try {
+            return usdtAmount ? parseUnits(usdtAmount, USDT_DECIMALS) : 0n;
+        }
+        catch {
+            return 0n;
+        }
+    }, [usdtAmount]);
+    const estimatedTokens = useMemo(() => {
+        try {
+            if (!usdtAmount || Number(usdtAmount) <= 0)
+                return '0';
+            const output = (parseUnits(usdtAmount, USDT_DECIMALS) * DEFAULT_PRICE) / BigInt(1e6);
+            return formatTokenAmount(formatUnits(output, TOKEN_DECIMALS));
+        }
+        catch {
+            return '0';
+        }
+    }, [usdtAmount]);
+    const needsApproval = useMemo(() => {
+        if (!allowance || !parsedUsdtAmount)
+            return true;
+        return BigInt(allowance) < BigInt(parsedUsdtAmount);
+    }, [allowance, parsedUsdtAmount]);
+    const formattedMinPurchase = useMemo(() => {
+        return minPurchase ? Number(formatUnits(minPurchase, USDT_DECIMALS)).toLocaleString() : null;
+    }, [minPurchase]);
+    const formattedMaxPurchase = useMemo(() => {
+        return maxPurchase ? Number(formatUnits(maxPurchase, USDT_DECIMALS)).toLocaleString() : null;
+    }, [maxPurchase]);
+    const purchaseBlocker = useMemo(() => {
+        if (!isSupportedNetwork)
+            return 'Switch to Sepolia or BSC Testnet.';
+        if (saleActive === undefined)
+            return 'Loading sale status.';
+        if (minPurchase === undefined || maxPurchase === undefined)
+            return 'Loading purchase limits.';
+        if (!saleActive)
+            return 'The presale is not active yet.';
+        if (paused)
+            return 'The presale contract is paused.';
+        if (parsedUsdtAmount === 0n)
+            return 'Enter a USDT amount to continue.';
+        if (minPurchase && parsedUsdtAmount < BigInt(minPurchase)) {
+            return `Minimum purchase is ${formattedMinPurchase ?? formatUnits(minPurchase, USDT_DECIMALS)} USDT.`;
+        }
+        if (maxPurchase && parsedUsdtAmount > BigInt(maxPurchase)) {
+            return `Maximum purchase is ${formattedMaxPurchase ?? formatUnits(maxPurchase, USDT_DECIMALS)} USDT.`;
+        }
+        if (usdtBalance && parsedUsdtAmount > BigInt(usdtBalance)) {
+            return 'Insufficient USDT balance.';
+        }
+        return null;
+    }, [formattedMaxPurchase, formattedMinPurchase, isSupportedNetwork, maxPurchase, minPurchase, parsedUsdtAmount, paused, saleActive, usdtBalance]);
+    // -- Handlers --
+    const handleAction = async () => {
+        if (!address || purchaseBlocker || !publicClient)
+            return;
+        setActionError(null);
+        setActionMessage(null);
+        const submitBuy = async () => {
+            setIsBuying(true);
+            const hash = await writeContractAsync({
+                address: addresses.presale,
+                abi: PRESALE_ABI,
+                functionName: 'buy',
+                args: [parsedUsdtAmount],
+            });
+            setActionMessage('Purchase submitted. Waiting for confirmation...');
+            const receipt = await publicClient.waitForTransactionReceipt({ hash });
+            if (receipt.status === 'reverted')
+                throw new Error('Purchase reverted.');
+            setUsdtAmount('');
+            setActionMessage('Purchase complete. PDPD has been sent to your wallet.');
+        };
+        try {
+            if (needsApproval) {
+                setIsApproving(true);
+                const hash = await writeContractAsync({
+                    address: addresses.usdt,
+                    abi: ERC20_ABI,
+                    functionName: 'approve',
+                    args: [addresses.presale, parsedUsdtAmount],
+                });
+                setActionMessage('Approval submitted. Waiting for confirmation...');
+                const receipt = await publicClient.waitForTransactionReceipt({ hash });
+                if (receipt.status === 'reverted')
+                    throw new Error('Approval reverted.');
+                await refetchAllowance();
+                setIsApproving(false);
+                setActionMessage('Approval confirmed. Submitting purchase...');
+            }
+            await submitBuy();
+        }
+        catch (err) {
+            console.error("Action Failed:", err);
+            setActionError(getErrorMessage(err));
+            setActionMessage(null);
+        }
+        finally {
+            setIsApproving(false);
+            setIsBuying(false);
+            await Promise.all([refetchAllowance(), refetchPresale(), refetchUsdtBalance()]);
+        }
+    };
+    const refreshAdminState = async () => {
+        await Promise.all([
+            refetchSaleActive?.(),
+            refetchPaused?.(),
+            refetchPrice?.(),
+            refetchMinPurchase?.(),
+            refetchMaxPurchase?.(),
+            refetchOwner?.(),
+            refetchPresale?.(),
+        ]);
+    };
+    const handleAdminAction = async (action, successMessage) => {
+        setIsAdminProcessing(true);
+        setAdminMessage(null);
+        try {
+            await action();
+            setAdminMessage(successMessage);
+            await refreshAdminState();
+        }
+        catch (err) {
+            console.error("Admin Action Failed:", err);
+            setAdminMessage('Admin transaction failed.');
+        }
+        finally {
+            setIsAdminProcessing(false);
+        }
+    };
+    const handleToggleSale = async () => {
+        if (saleActive === undefined)
+            return;
+        await handleAdminAction(async () => {
+            await writeContractAsync({
+                address: addresses.presale,
+                abi: PRESALE_ABI,
+                functionName: 'setSaleActive',
+                args: [!saleActive],
+            });
+        }, saleActive ? 'Sale paused.' : 'Sale activated.');
+    };
+    const handleTogglePause = async () => {
+        await handleAdminAction(async () => {
+            await writeContractAsync({
+                address: addresses.presale,
+                abi: PRESALE_ABI,
+                functionName: paused ? 'unpause' : 'pause',
+            });
+        }, paused ? 'Contract unpaused.' : 'Contract paused.');
+    };
+    const handleUpdatePrice = async () => {
+        if (!adminPrice)
+            return;
+        const parsedPrice = parseUnits(adminPrice, TOKEN_DECIMALS);
+        await handleAdminAction(async () => {
+            await writeContractAsync({
+                address: addresses.presale,
+                abi: PRESALE_ABI,
+                functionName: 'setPrice',
+                args: [parsedPrice],
+            });
+        }, 'Price updated.');
+    };
+    const handleUpdateLimits = async () => {
+        if (!adminMinPurchase || !adminMaxPurchase)
+            return;
+        const parsedMin = parseUnits(adminMinPurchase, USDT_DECIMALS);
+        const parsedMax = parseUnits(adminMaxPurchase, USDT_DECIMALS);
+        await handleAdminAction(async () => {
+            await writeContractAsync({
+                address: addresses.presale,
+                abi: PRESALE_ABI,
+                functionName: 'setPurchaseLimits',
+                args: [parsedMin, parsedMax],
+            });
+        }, 'Purchase limits updated.');
+    };
+    const handleWithdrawUnsold = async () => {
+        if (!withdrawAddress || !withdrawAmount)
+            return;
+        const parsedWithdrawAmount = parseUnits(withdrawAmount, TOKEN_DECIMALS);
+        await handleAdminAction(async () => {
+            await writeContractAsync({
+                address: addresses.presale,
+                abi: PRESALE_ABI,
+                functionName: 'withdrawUnsold',
+                args: [withdrawAddress, parsedWithdrawAmount],
+            });
+        }, 'Unsold tokens withdrawn.');
+    };
+    if (!isConnected) {
+        return (_jsxs("div", { className: "surface p-6 md:p-8 flex flex-col justify-between gap-8 w-full", children: [_jsxs("div", { className: "flex items-start justify-between gap-6", children: [_jsxs("div", { children: [_jsx("div", { className: "text-sm font-bold text-brand-red uppercase", children: "Wallet required" }), _jsx("h2", { className: "mt-3 text-3xl md:text-4xl font-black text-white", children: "Connect to enter the presale." })] }), _jsx("div", { className: "w-12 h-12 rounded-lg border border-brand-red/30 bg-brand-red/10 flex items-center justify-center text-brand-red shrink-0", children: _jsx(Wallet, { size: 24 }) })] }), _jsx("p", { className: "max-w-xl text-gray-400 leading-relaxed", children: "Connect a supported wallet to view your balance, approve USDT, and complete a PDPD purchase." })] }));
+    }
+    return (_jsxs("div", { className: "surface p-6 md:p-8 w-full space-y-6 relative overflow-hidden", children: [_jsxs("div", { className: "flex flex-col gap-4 md:flex-row md:items-start md:justify-between", children: [_jsxs("div", { children: [_jsx("div", { className: "text-sm font-bold text-brand-red uppercase", children: "Presale order" }), _jsx("h2", { className: "mt-2 text-3xl md:text-4xl font-black text-white", children: "Purchase PDPD" }), _jsx("p", { className: "mt-3 max-w-2xl text-gray-400 leading-relaxed", children: "Enter the USDT amount, approve spending if needed, then confirm the purchase from your wallet." })] }), _jsxs("div", { className: "inline-flex items-center gap-2 rounded-lg border border-white/10 bg-white/[0.03] px-4 py-3 self-start", children: [_jsx("div", { className: `w-2 h-2 rounded-full ${saleActive ? 'bg-green-500' : 'bg-red-500'}` }), _jsx("span", { className: "text-sm font-bold text-white uppercase", children: saleActive ? 'Live' : 'Inactive' })] })] }), _jsxs("div", { className: "grid gap-4 xl:grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] xl:items-end", children: [_jsxs("div", { className: "space-y-3", children: [_jsxs("div", { className: "flex flex-wrap justify-between gap-2 text-sm font-medium", children: [_jsx("label", { className: "text-gray-400", children: "Amount (USDT)" }), _jsxs("span", { className: "text-gray-500", children: ["Balance: ", usdtBalance ? Number(formatUnits(usdtBalance, USDT_DECIMALS)).toLocaleString() : '0'] })] }), _jsxs("div", { className: "relative group", children: [_jsx("input", { type: "number", placeholder: "0.00", className: "input-field w-full pr-16", value: usdtAmount, onChange: (e) => {
+                                            setUsdtAmount(e.target.value);
+                                            setActionError(null);
+                                            setActionMessage(null);
+                                        } }), _jsx("div", { className: "absolute right-4 top-1/2 -translate-y-1/2 text-gray-500 font-bold", children: "USDT" })] })] }), _jsx("div", { className: "flex justify-center xl:pb-4", children: _jsx(ArrowRight, { className: "text-gray-600 rotate-90 xl:rotate-0", size: 20 }) }), _jsxs("div", { className: "space-y-3", children: [_jsx("label", { className: "text-gray-400 text-sm font-medium", children: "Receive (PDPD)" }), _jsxs("div", { className: "w-full min-h-[58px] rounded-lg border border-brand-line bg-black/30 px-4 py-3 flex items-center justify-between gap-4", children: [_jsx("span", { className: "text-2xl font-black text-white", children: estimatedTokens }), _jsx("span", { className: "text-gray-500 font-bold", children: "PDPD" })] }), _jsx("div", { className: "text-xs text-gray-500", children: "Quote rate: 1000 PDPD per 1 USDT" })] })] }), _jsx("button", { className: "btn-primary w-full h-16 text-lg flex items-center justify-center gap-3 relative overflow-hidden", onClick: handleAction, disabled: !!purchaseBlocker || isApproving || isBuying, children: isApproving ? (_jsxs(_Fragment, { children: [_jsx(Loader2, { className: "animate-spin" }), "Approving USDT..."] })) : isBuying ? (_jsxs(_Fragment, { children: [_jsx(Loader2, { className: "animate-spin" }), "Buying PDPD..."] })) : (_jsx(_Fragment, { children: needsApproval ? 'Approve and Buy PDPD' : 'Buy PDPD Tokens' })) }), _jsxs("div", { className: "grid sm:grid-cols-2 gap-4", children: [_jsxs("div", { className: "bg-white/[0.03] p-5 rounded-lg border border-white/10", children: [_jsx("div", { className: "text-gray-500 text-xs font-bold uppercase", children: "Total Sold" }), _jsx("div", { className: "text-white font-black text-lg", children: presaleData ? Number(formatUnits(presaleData, TOKEN_DECIMALS)).toLocaleString() : '0' })] }), _jsxs("div", { className: "bg-white/[0.03] p-5 rounded-lg border border-white/10", children: [_jsx("div", { className: "text-gray-500 text-xs font-bold uppercase", children: "Purchase Range" }), _jsx("div", { className: "text-white font-black text-lg", children: formattedMinPurchase && formattedMaxPurchase
+                                    ? `${formattedMinPurchase} - ${formattedMaxPurchase} USDT`
+                                    : 'Loading terms' })] })] }), isOwner && (_jsxs("div", { className: "grid gap-4 border-t border-white/10 pt-6 lg:grid-cols-2", children: [_jsx("div", { className: "p-5 rounded-lg border border-white/10 bg-white/[0.03] lg:col-span-2", children: _jsxs("div", { className: "flex flex-col gap-4 md:flex-row md:items-center md:justify-between", children: [_jsxs("div", { children: [_jsx("div", { className: "text-brand-red text-xs uppercase font-bold mb-2", children: "Owner Address" }), _jsx("div", { className: "text-white text-sm font-mono", children: owner ? `${String(owner).slice(0, 10)}...${String(owner).slice(-8)}` : 'Loading...' })] }), _jsxs("div", { className: "grid gap-2 sm:grid-cols-2", children: [_jsxs("div", { className: "flex items-center gap-2 rounded-lg border border-white/10 bg-black/20 px-3 py-2", children: [_jsx("div", { className: `w-2 h-2 rounded-full ${saleActive ? 'bg-green-500' : 'bg-red-500'}` }), _jsxs("span", { className: "text-xs text-gray-400", children: ["Sale: ", _jsx("span", { className: "text-white font-semibold", children: saleActive ? 'Live' : 'Inactive' })] })] }), _jsxs("div", { className: "flex items-center gap-2 rounded-lg border border-white/10 bg-black/20 px-3 py-2", children: [_jsx("div", { className: `w-2 h-2 rounded-full ${paused ? 'bg-yellow-500' : 'bg-green-500'}` }), _jsxs("span", { className: "text-xs text-gray-400", children: ["Contract: ", _jsx("span", { className: "text-white font-semibold", children: paused ? 'Paused' : 'Active' })] })] })] })] }) }), _jsxs("div", { className: "p-5 rounded-lg border border-white/10 bg-white/[0.03]", children: [_jsx("h3", { className: "text-sm font-bold uppercase text-white mb-4", children: "Sale Controls" }), _jsxs("div", { className: "grid gap-3 sm:grid-cols-2", children: [_jsx("button", { className: `w-full h-14 text-sm font-bold rounded-lg transition-colors ${saleActive
+                                            ? 'bg-red-600 hover:bg-red-700 text-white border-2 border-red-500'
+                                            : 'bg-green-600 hover:bg-green-700 text-white border-2 border-green-500'} disabled:opacity-50 disabled:cursor-not-allowed`, onClick: handleToggleSale, disabled: isAdminProcessing || saleActive === undefined, children: saleActive ? 'Deactivate' : 'Activate' }), _jsx("button", { className: `w-full h-14 text-sm font-bold rounded-lg transition-colors ${paused
+                                            ? 'bg-yellow-600 hover:bg-yellow-700 text-white border-2 border-yellow-500'
+                                            : 'bg-zinc-700 hover:bg-zinc-600 text-white border-2 border-zinc-600'} disabled:opacity-50 disabled:cursor-not-allowed`, onClick: handleTogglePause, disabled: isAdminProcessing || paused === undefined, children: paused ? 'Unpause' : 'Pause' })] })] }), _jsxs("div", { className: "p-5 rounded-lg border border-white/10 bg-white/[0.03]", children: [_jsx("h3", { className: "text-sm font-bold uppercase text-white mb-4", children: "Price Management" }), _jsxs("div", { className: "grid gap-3", children: [_jsxs("div", { className: "bg-black/20 p-4 rounded-lg border border-white/10", children: [_jsx("div", { className: "text-gray-500 text-xs uppercase font-bold mb-2", children: "Current Price" }), _jsx("div", { className: "text-white font-black text-2xl", children: price ? formatUnits(price, TOKEN_DECIMALS) : '-' })] }), _jsxs("div", { children: [_jsx("label", { className: "text-gray-400 text-xs uppercase font-semibold block mb-2", children: "New Price (PDPD per USDT)" }), _jsx("input", { type: "number", min: "1", className: "input-field w-full", placeholder: price ? formatUnits(price, TOKEN_DECIMALS) : 'e.g. 1000', value: adminPrice, onChange: (e) => setAdminPrice(e.target.value) })] }), _jsx("button", { className: "w-full h-12 text-sm font-bold bg-zinc-100 hover:bg-white text-black rounded-lg transition-colors disabled:opacity-50 disabled:cursor-not-allowed", onClick: handleUpdatePrice, disabled: isAdminProcessing || !adminPrice, children: "Update Price" })] })] }), _jsxs("div", { className: "p-5 rounded-lg border border-white/10 bg-white/[0.03]", children: [_jsx("h3", { className: "text-sm font-bold uppercase text-white mb-4", children: "Purchase Limits" }), _jsxs("div", { className: "grid gap-4 mb-4", children: [_jsxs("div", { className: "bg-black/20 p-4 rounded-lg border border-white/10", children: [_jsx("div", { className: "text-gray-500 text-xs uppercase font-bold mb-2", children: "Min Purchase" }), _jsxs("div", { className: "text-white font-black text-xl", children: [minPurchase ? Number(formatUnits(minPurchase, USDT_DECIMALS)).toLocaleString() : '-', " USDT"] })] }), _jsxs("div", { className: "bg-black/20 p-4 rounded-lg border border-white/10", children: [_jsx("div", { className: "text-gray-500 text-xs uppercase font-bold mb-2", children: "Max Purchase" }), _jsxs("div", { className: "text-white font-black text-xl", children: [maxPurchase ? Number(formatUnits(maxPurchase, USDT_DECIMALS)).toLocaleString() : '-', " USDT"] })] })] }), _jsxs("div", { className: "grid gap-3 sm:grid-cols-2", children: [_jsxs("div", { children: [_jsx("label", { className: "text-gray-400 text-xs uppercase font-semibold block mb-2", children: "Min USDT" }), _jsx("input", { type: "number", min: "0", className: "input-field w-full", placeholder: minPurchase ? Number(formatUnits(minPurchase, USDT_DECIMALS)).toString() : '1000', value: adminMinPurchase, onChange: (e) => setAdminMinPurchase(e.target.value) })] }), _jsxs("div", { children: [_jsx("label", { className: "text-gray-400 text-xs uppercase font-semibold block mb-2", children: "Max USDT" }), _jsx("input", { type: "number", min: "0", className: "input-field w-full", placeholder: maxPurchase ? Number(formatUnits(maxPurchase, USDT_DECIMALS)).toString() : '10000', value: adminMaxPurchase, onChange: (e) => setAdminMaxPurchase(e.target.value) })] })] }), _jsx("button", { className: "w-full h-12 text-sm font-bold bg-zinc-100 hover:bg-white text-black rounded-lg transition-colors mt-3 disabled:opacity-50 disabled:cursor-not-allowed", onClick: handleUpdateLimits, disabled: isAdminProcessing || !adminMinPurchase || !adminMaxPurchase, children: "Update Limits" })] }), _jsxs("div", { className: "p-5 rounded-lg border border-white/10 bg-white/[0.03] lg:col-span-2", children: [_jsx("h3", { className: "text-sm font-bold uppercase text-white mb-4", children: "Withdraw Unsold" }), _jsxs("div", { className: "grid gap-3 lg:grid-cols-[minmax(0,1.4fr)_minmax(0,0.8fr)_auto] lg:items-end", children: [_jsxs("div", { children: [_jsx("label", { className: "text-gray-400 text-xs uppercase font-semibold block mb-2", children: "Recipient Address" }), _jsx("input", { type: "text", className: "input-field w-full font-mono text-sm", placeholder: "0x...", value: withdrawAddress, onChange: (e) => setWithdrawAddress(e.target.value) })] }), _jsxs("div", { children: [_jsx("label", { className: "text-gray-400 text-xs uppercase font-semibold block mb-2", children: "Amount (PDPD)" }), _jsx("input", { type: "number", min: "0", className: "input-field w-full", placeholder: "1000", value: withdrawAmount, onChange: (e) => setWithdrawAmount(e.target.value) })] }), _jsx("button", { className: "w-full h-12 px-6 text-sm font-bold bg-zinc-100 hover:bg-white text-black rounded-lg transition-colors disabled:opacity-50 disabled:cursor-not-allowed", onClick: handleWithdrawUnsold, disabled: isAdminProcessing || !withdrawAddress || !withdrawAmount, children: "Withdraw Tokens" })] })] }), adminMessage && (_jsx("div", { className: "p-4 rounded-lg bg-green-500/10 border border-green-500/40 lg:col-span-2", children: _jsxs("div", { className: "text-sm text-green-300 font-semibold", children: ["Success: ", adminMessage] }) }))] })), purchaseBlocker && (_jsxs("div", { className: "flex items-center gap-2 justify-center p-3 text-red-400 text-xs font-bold uppercase bg-red-400/5 border border-red-400/10 rounded-lg", children: [_jsx(AlertCircle, { size: 14 }), purchaseBlocker] })), actionError && (_jsxs("div", { className: "flex items-center gap-2 justify-center p-3 text-red-400 text-sm font-semibold bg-red-400/5 border border-red-400/10 rounded-lg", children: [_jsx(AlertCircle, { size: 16 }), actionError] })), actionMessage && (_jsx("div", { className: "p-3 text-green-300 text-sm font-semibold bg-green-500/10 border border-green-500/30 rounded-lg", children: actionMessage }))] }));
+}
+//# sourceMappingURL=PresaleWidget.js.map
