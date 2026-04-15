@@ -5,7 +5,13 @@
   "main": "index.js",
   "scripts": {
     "test": "hardhat test",
-    "compile": "hardhat compile"
+    "compile": "hardhat compile",
+    "deploy:ethereum": "hardhat run scripts/deploy.ts --network ethereum",
+    "deploy:bsc": "hardhat run scripts/deploy.ts --network bsc",
+    "deploy:sepolia": "hardhat run scripts/deploy.ts --network sepolia",
+    "deploy:bsc-testnet": "hardhat run scripts/deploy.ts --network bscTestnet",
+    "verify:ethereum": "npx hardhat verify --network ethereum 0x9F355Be0600991Ce14Fe37D44799716A61752408 \"0xdAC17F958D2ee523a2206206994597C13D831ec7\" \"0xa6ADa2b7Db038C076B5145d9FF4FaB1A04B9E4c1\" \"0x051bdbC287ee64BCb6321eA4CA5FE69832861115\" \"1000000000000000000000\" \"1000000000\" \"10000000000\"",
+    "verify:bsc": "npx hardhat verify --network bsc 0x9aC870de59Ac8823112b7e987519C738CDc2ca23 \"0x55d398326f99059fF775485246999027B3197955\" \"0x2b10A57Ef44a6DE83622dd1e025c86c3Bb46bc0a\" \"0x051bdbC287ee64BCb6321eA4CA5FE69832861115\" \"1000000000000000000000\" \"1000000000\" \"10000000000\""
   },
   "keywords": [],
   "author": "",

@@ -33,28 +33,35 @@ const config: HardhatUserConfig = {
       chainId: 97,
       accounts: PRIVATE_KEY ? [PRIVATE_KEY] : [],
     },
+    ethereum: {
+      url: process.env.ETHEREUM_RPC_URL || "https://ethereum-rpc.publicnode.com",
+      chainId: 1,
+      accounts: PRIVATE_KEY ? [PRIVATE_KEY] : [],
+    },
+    bsc: {
+      url: process.env.BSC_RPC_URL || "https://bsc-rpc.publicnode.com",
+      chainId: 56,
+      accounts: PRIVATE_KEY ? [PRIVATE_KEY] : [],
+    },
   },
 
   etherscan: {
-    apiKey: {
-      sepolia: process.env.ETHERSCAN_API_KEY || "",
-      bscTestnet: process.env.BSCSCAN_API_KEY || process.env.ETHERSCAN_API_KEY || "",
-    },
+    apiKey: process.env.ETHERSCAN_API_KEY || "",
     customChains: [
       {
-        network: "sepolia",
-        chainId: 11155111,
+        network: "ethereum",
+        chainId: 1,
         urls: {
-          apiURL: "https://api.etherscan.io/v2/api?chainid=11155111",
-          browserURL: "https://sepolia.etherscan.io"
+          apiURL: "https://api.etherscan.io/v2/api",
+          browserURL: "https://etherscan.io"
         }
       },
       {
-        network: "bscTestnet",
-        chainId: 97,
+        network: "bsc",
+        chainId: 56,
         urls: {
-          apiURL: "https://api.etherscan.io/v2/api?chainid=97",
-          browserURL: "https://testnet.bscscan.com"
+          apiURL: "https://api.bscscan.com/v2/api",
+          browserURL: "https://bscscan.com"
         }
       }
     ]

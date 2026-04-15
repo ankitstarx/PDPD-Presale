@@ -1,16 +1,19 @@
 import { http, createConfig } from 'wagmi';
-import { sepolia, bscTestnet } from 'wagmi/chains';
+import { mainnet, bsc } from 'wagmi/chains';
 import { getDefaultConfig } from 'connectkit';
+
+const ETH_RPC_URL = import.meta.env.VITE_ETH_RPC_URL || 'https://ethereum-rpc.publicnode.com';
+const BSC_RPC_URL = import.meta.env.VITE_BSC_RPC_URL || 'https://bsc-rpc.publicnode.com';
 
 export const config = createConfig(
   getDefaultConfig({
     // Your Alchemy/Infura/CloudWalletConnect project ID
     walletConnectProjectId: "your-project-id",
 
-    chains: [sepolia, bscTestnet],
+    chains: [mainnet, bsc],
     transports: {
-      [sepolia.id]: http(),
-      [bscTestnet.id]: http(),
+      [mainnet.id]: http(ETH_RPC_URL),
+      [bsc.id]: http(BSC_RPC_URL),
     },
 
     // Required App Meta Data

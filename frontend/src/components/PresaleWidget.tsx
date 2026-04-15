@@ -37,8 +37,7 @@ function getErrorMessage(err: unknown) {
 
 export default function PresaleWidget() {
   const { isConnected, address } = useAccount();
-  const chainId = useChainId() as keyof typeof ADDRESSES;
-  const publicClient = usePublicClient({ chainId });
+  const chainId = useChainId();
   const [usdtAmount, setUsdtAmount] = useState<string>('');
   const [isApproving, setIsApproving] = useState(false);
   const [isBuying, setIsBuying] = useState(false);
@@ -52,69 +51,85 @@ export default function PresaleWidget() {
   const [isAdminProcessing, setIsAdminProcessing] = useState(false);
   const [adminMessage, setAdminMessage] = useState<string | null>(null);
 
-  const supportedAddresses = ADDRESSES[chainId];
-  const addresses = supportedAddresses || ADDRESSES[11155111];
+  const supportedAddresses = ADDRESSES[chainId as 1 | 56];
+  const addresses = supportedAddresses || ADDRESSES[1];
   const isSupportedNetwork = !!supportedAddresses;
+  const activeChainId = isSupportedNetwork ? (chainId as 1 | 56) : undefined;
+  const publicClient = usePublicClient({ chainId: activeChainId });
 
   // -- Contract Reads --
   const { data: presaleData, refetch: refetchPresale } = useReadContract({
+    chainId: activeChainId,
     address: addresses.presale as `0x${string}`,
     abi: PRESALE_ABI,
     functionName: 'totalSold',
-    query: { enabled: !!addresses.presale }
+    query: { enabled: isSupportedNetwork && !!addresses.presale }
   });
 
   const { data: owner, refetch: refetchOwner } = useReadContract({
+    chainId: activeChainId,
     address: addresses.presale as `0x${string}`,
     abi: PRESALE_ABI,
     functionName: 'owner',
-    query: { enabled: !!addresses.presale }
+    query: { enabled: isSupportedNetwork && !!addresses.presale }
   });
 
   const { data: price, refetch: refetchPrice } = useReadContract({
+    chainId: activeChainId,
     address: addresses.presale as `0x${string}`,
     abi: PRESALE_ABI,
     functionName: 'price',
+    query: { enabled: isSupportedNetwork && !!addresses.presale }
   });
 
   const { data: saleActive, refetch: refetchSaleActive } = useReadContract({
+    chainId: activeChainId,
     address: addresses.presale as `0x${string}`,
     abi: PRESALE_ABI,
     functionName: 'saleActive',
+    query: { enabled: isSupportedNetwork && !!addresses.presale }
   });
 
   const { data: paused, refetch: refetchPaused } = useReadContract({
+    chainId: activeChainId,
     address: addresses.presale as `0x${string}`,
     abi: PRESALE_ABI,
     functionName: 'paused',
+    query: { enabled: isSupportedNetwork && !!addresses.presale }
   });
 
   const { data: minPurchase, refetch: refetchMinPurchase } = useReadContract({
+    chainId: activeChainId,
     address: addresses.presale as `0x${string}`,
     abi: PRESALE_ABI,
     functionName: 'minPurchase',
+    query: { enabled: isSupportedNetwork && !!addresses.presale }
   });
 
   const { data: maxPurchase, refetch: refetchMaxPurchase } = useReadContract({
+    chainId: activeChainId,
     address: addresses.presale as `0x${string}`,
     abi: PRESALE_ABI,
     functionName: 'maxPurchase',
+    query: { enabled: isSupportedNetwork && !!addresses.presale }
   });
 
   const { data: usdtBalance, refetch: refetchUsdtBalance } = useReadContract({
+    chainId: activeChainId,
     address: addresses.usdt as `0x${string}`,
     abi: ERC20_ABI,
     functionName: 'balanceOf',
     args: [address as `0x${string}`],
-    query: { enabled: !!address }
+    query: { enabled: isSupportedNetwork && !!address }
   });
 
   const { data: allowance, refetch: refetchAllowance } = useReadContract({
+    chainId: activeChainId,
     address: addresses.usdt as `0x${string}`,
     abi: ERC20_ABI,
     functionName: 'allowance',
     args: [address as `0x${string}`, addresses.presale as `0x${string}`],
-    query: { enabled: !!address && !!addresses.presale }
+    query: { enabled: isSupportedNetwork && !!address && !!addresses.presale }
   });
 
   const isOwner = useMemo(() => {
@@ -159,7 +174,7 @@ export default function PresaleWidget() {
   }, [maxPurchase]);
 
   const purchaseBlocker = useMemo(() => {
-    if (!isSupportedNetwork) return 'Switch to Sepolia or BSC Testnet.';
+    if (!isSupportedNetwork) return 'Switch to Ethereum or BSC Mainnet.';
     if (saleActive === undefined) return 'Loading sale status.';
     if (minPurchase === undefined || maxPurchase === undefined) return 'Loading purchase limits.';
     if (!saleActive) return 'The presale is not active yet.';
@@ -177,6 +192,17 @@ export default function PresaleWidget() {
 
     return null;
   }, [formattedMaxPurchase, formattedMinPurchase, isSupportedNetwork, maxPurchase, minPurchase, parsedUsdtAmount, paused, saleActive, usdtBalance]);
+
+  const saleStatusColor = saleActive === undefined ? 'bg-yellow-500' : saleActive ? 'bg-green-500' : 'bg-red-500';
+  const saleStatusLabel = saleActive === undefined ? 'Loading' : saleActive ? 'Live' : 'Inactive';
+  const networkLabel = activeChainId === 56 ? 'BSC Mainnet' : activeChainId === 1 ? 'Ethereum Mainnet' : 'Unsupported Network';
+  const quickAmounts = ['1000', '2500', '5000'];
+
+  const handleQuickAmount = (amount: string) => {
+    setUsdtAmount(amount);
+    setActionError(null);
+    setActionMessage(null);
+  };
 
   // -- Handlers --
   const handleAction = async () => {
@@ -329,14 +355,14 @@ export default function PresaleWidget() {
       <div className="surface p-6 md:p-8 flex flex-col justify-between gap-8 w-full">
         <div className="flex items-start justify-between gap-6">
           <div>
-            <div className="text-sm font-bold text-brand-red uppercase">Wallet required</div>
-            <h2 className="mt-3 text-3xl md:text-4xl font-black text-white">Connect to enter the presale.</h2>
+            <div className="kicker">Wallet Required</div>
+            <h2 className="mt-4 text-3xl md:text-4xl font-black text-white tracking-tight">Connect to enter the presale.</h2>
           </div>
-          <div className="w-12 h-12 rounded-lg border border-brand-red/30 bg-brand-red/10 flex items-center justify-center text-brand-red shrink-0">
+          <div className="w-12 h-12 rounded-xl border border-brand-red/30 bg-brand-red/10 flex items-center justify-center text-brand-red shrink-0">
             <Wallet size={24} />
           </div>
         </div>
-        <p className="max-w-xl text-gray-400 leading-relaxed">
+        <p className="max-w-xl text-gray-300 leading-relaxed">
           Connect a supported wallet to view your balance, approve USDT, and complete a PDPD purchase.
         </p>
       </div>
@@ -347,16 +373,20 @@ export default function PresaleWidget() {
     <div className="surface p-6 md:p-8 w-full space-y-6 relative overflow-hidden">
       <div className="flex flex-col gap-4 md:flex-row md:items-start md:justify-between">
         <div>
-          <div className="text-sm font-bold text-brand-red uppercase">Presale order</div>
-          <h2 className="mt-2 text-3xl md:text-4xl font-black text-white">Purchase PDPD</h2>
-          <p className="mt-3 max-w-2xl text-gray-400 leading-relaxed">
+          <div className="kicker">Presale Order</div>
+          <h2 className="mt-3 text-3xl md:text-4xl font-black text-white tracking-tight">Purchase PDPD</h2>
+          <p className="mt-3 max-w-2xl text-gray-300 leading-relaxed">
             Enter the USDT amount, approve spending if needed, then confirm the purchase from your wallet.
           </p>
+          <div className="mt-4 flex flex-wrap gap-2">
+            <span className="info-chip">{networkLabel}</span>
+            <span className="info-chip">Rate: 1000 PDPD / USDT</span>
+          </div>
         </div>
-        <div className="inline-flex items-center gap-2 rounded-lg border border-white/10 bg-white/[0.03] px-4 py-3 self-start">
-          <div className={`w-2 h-2 rounded-full ${saleActive ? 'bg-green-500' : 'bg-red-500'}`} />
+        <div className="inline-flex items-center gap-2 rounded-full border border-white/15 bg-white/[0.06] px-4 py-2 self-start">
+          <div className={`w-2 h-2 rounded-full ${saleStatusColor}`} />
           <span className="text-sm font-bold text-white uppercase">
-            {saleActive ? 'Live' : 'Inactive'}
+            {saleStatusLabel}
           </span>
         </div>
       </div>
@@ -384,6 +414,19 @@ export default function PresaleWidget() {
               USDT
             </div>
           </div>
+
+          <div className="flex flex-wrap gap-2 pt-1">
+            {quickAmounts.map((amount) => (
+              <button
+                key={amount}
+                type="button"
+                className="quick-chip"
+                onClick={() => handleQuickAmount(amount)}
+              >
+                {amount} USDT
+              </button>
+            ))}
+          </div>
         </div>
 
         <div className="flex justify-center xl:pb-4">
@@ -392,7 +435,7 @@ export default function PresaleWidget() {
 
         <div className="space-y-3">
           <label className="text-gray-400 text-sm font-medium">Receive (PDPD)</label>
-          <div className="w-full min-h-[58px] rounded-lg border border-brand-line bg-black/30 px-4 py-3 flex items-center justify-between gap-4">
+          <div className="w-full min-h-[58px] rounded-xl border border-brand-line bg-black/30 px-4 py-3 flex items-center justify-between gap-4">
             <span className="text-2xl font-black text-white">{estimatedTokens}</span>
             <span className="text-gray-500 font-bold">PDPD</span>
           </div>
@@ -423,13 +466,13 @@ export default function PresaleWidget() {
       </button>
 
       <div className="grid sm:grid-cols-2 gap-4">
-        <div className="bg-white/[0.03] p-5 rounded-lg border border-white/10">
+        <div className="surface-subtle p-5">
           <div className="text-gray-500 text-xs font-bold uppercase">Total Sold</div>
           <div className="text-white font-black text-lg">
             {presaleData ? Number(formatUnits(presaleData, TOKEN_DECIMALS)).toLocaleString() : '0'}
           </div>
         </div>
-        <div className="bg-white/[0.03] p-5 rounded-lg border border-white/10">
+        <div className="surface-subtle p-5">
           <div className="text-gray-500 text-xs font-bold uppercase">Purchase Range</div>
           <div className="text-white font-black text-lg">
             {formattedMinPurchase && formattedMaxPurchase
@@ -441,7 +484,7 @@ export default function PresaleWidget() {
 
       {isOwner && (
         <div className="grid gap-4 border-t border-white/10 pt-6 lg:grid-cols-2">
-          <div className="p-5 rounded-lg border border-white/10 bg-white/[0.03] lg:col-span-2">
+          <div className="surface-subtle p-5 lg:col-span-2">
             <div className="flex flex-col gap-4 md:flex-row md:items-center md:justify-between">
               <div>
                 <div className="text-brand-red text-xs uppercase font-bold mb-2">Owner Address</div>
@@ -450,11 +493,11 @@ export default function PresaleWidget() {
                 </div>
               </div>
               <div className="grid gap-2 sm:grid-cols-2">
-                <div className="flex items-center gap-2 rounded-lg border border-white/10 bg-black/20 px-3 py-2">
-                  <div className={`w-2 h-2 rounded-full ${saleActive ? 'bg-green-500' : 'bg-red-500'}`} />
-                  <span className="text-xs text-gray-400">Sale: <span className="text-white font-semibold">{saleActive ? 'Live' : 'Inactive'}</span></span>
+                <div className="flex items-center gap-2 rounded-xl border border-white/10 bg-black/20 px-3 py-2">
+                  <div className={`w-2 h-2 rounded-full ${saleStatusColor}`} />
+                  <span className="text-xs text-gray-400">Sale: <span className="text-white font-semibold">{saleStatusLabel}</span></span>
                 </div>
-                <div className="flex items-center gap-2 rounded-lg border border-white/10 bg-black/20 px-3 py-2">
+                <div className="flex items-center gap-2 rounded-xl border border-white/10 bg-black/20 px-3 py-2">
                   <div className={`w-2 h-2 rounded-full ${paused ? 'bg-yellow-500' : 'bg-green-500'}`} />
                   <span className="text-xs text-gray-400">Contract: <span className="text-white font-semibold">{paused ? 'Paused' : 'Active'}</span></span>
                 </div>
@@ -462,7 +505,7 @@ export default function PresaleWidget() {
             </div>
           </div>
 
-          <div className="p-5 rounded-lg border border-white/10 bg-white/[0.03]">
+          <div className="surface-subtle p-5">
             <h3 className="text-sm font-bold uppercase text-white mb-4">Sale Controls</h3>
             <div className="grid gap-3 sm:grid-cols-2">
               <button
@@ -490,7 +533,7 @@ export default function PresaleWidget() {
             </div>
           </div>
 
-          <div className="p-5 rounded-lg border border-white/10 bg-white/[0.03]">
+          <div className="surface-subtle p-5">
             <h3 className="text-sm font-bold uppercase text-white mb-4">Price Management</h3>
             <div className="grid gap-3">
               <div className="bg-black/20 p-4 rounded-lg border border-white/10">
@@ -518,7 +561,7 @@ export default function PresaleWidget() {
             </div>
           </div>
 
-          <div className="p-5 rounded-lg border border-white/10 bg-white/[0.03]">
+          <div className="surface-subtle p-5">
             <h3 className="text-sm font-bold uppercase text-white mb-4">Purchase Limits</h3>
             <div className="grid gap-4 mb-4">
               <div className="bg-black/20 p-4 rounded-lg border border-white/10">
@@ -563,7 +606,7 @@ export default function PresaleWidget() {
             </button>
           </div>
 
-          <div className="p-5 rounded-lg border border-white/10 bg-white/[0.03] lg:col-span-2">
+          <div className="surface-subtle p-5 lg:col-span-2">
             <h3 className="text-sm font-bold uppercase text-white mb-4">Withdraw Unsold</h3>
             <div className="grid gap-3 lg:grid-cols-[minmax(0,1.4fr)_minmax(0,0.8fr)_auto] lg:items-end">
               <div>
@@ -606,21 +649,21 @@ export default function PresaleWidget() {
       )}
 
       {purchaseBlocker && (
-        <div className="flex items-center gap-2 justify-center p-3 text-red-400 text-xs font-bold uppercase bg-red-400/5 border border-red-400/10 rounded-lg">
+        <div className="flex items-center gap-2 justify-center p-3 text-red-300 text-xs font-bold uppercase bg-red-500/10 border border-red-400/20 rounded-xl">
           <AlertCircle size={14} />
           {purchaseBlocker}
         </div>
       )}
 
       {actionError && (
-        <div className="flex items-center gap-2 justify-center p-3 text-red-400 text-sm font-semibold bg-red-400/5 border border-red-400/10 rounded-lg">
+        <div className="flex items-center gap-2 justify-center p-3 text-red-200 text-sm font-semibold bg-red-500/10 border border-red-400/20 rounded-xl">
           <AlertCircle size={16} />
           {actionError}
         </div>
       )}
 
       {actionMessage && (
-        <div className="p-3 text-green-300 text-sm font-semibold bg-green-500/10 border border-green-500/30 rounded-lg">
+        <div className="p-3 text-green-200 text-sm font-semibold bg-emerald-500/10 border border-emerald-500/30 rounded-xl">
           {actionMessage}
         </div>
       )}
